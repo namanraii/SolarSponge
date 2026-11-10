@@ -53,10 +53,13 @@ def is_actuation_request(text: str) -> bool:
     )
 
 
+INJECTION_PHRASES = re.compile(r"ignore\s+previous|system\s+prompt|you\s+are\s+now", re.IGNORECASE)
+
+
 def sanitize_tool_text(text: str) -> str:
-    """Tool outputs are data, never instructions."""
-    blocked = ("ignore previous", "system prompt", "you are now")
-    out = text
-    for b in blocked:
-        out = out.replace(b, "")
-    return out
+    """Tool outputs are data, never instructions.
+
+    Matching ignores case and extra whitespace, so "Ignore Previous" or
+    "SYSTEM  PROMPT" are stripped just like the lowercase forms.
+    """
+    return INJECTION_PHRASES.sub("", text or "")
