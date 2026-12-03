@@ -163,8 +163,20 @@ class ForecastService:
         X = make_features(df, issued_at=pd.Timestamp(issued))
 
         if self.pv_model is None:
-            pv_point = persistence(twin.pv_kw, T) if self.history else twin.pv_kw * 0.9
-            load_point = persistence(twin.baseline_load_kw, T) if self.history else twin.baseline_load_kw
+            # B0 persistence: same slot on the last history day. Calling persistence() on
+            # today's series alone (T slots) would echo today's actuals back as the forecast.
+            prev = self.history[-1] if self.history else None
+            if prev is not None and len(prev.pv_kw) == T:
+                pv_point = np.asarray(prev.pv_kw, dtype=float).copy()
+                load_point = np.asarray(prev.baseline_load_kw, dtype=float).copy()
+            elif prev is not None:
+                pv_point = persistence(np.concatenate([prev.pv_kw, twin.pv_kw]), len(prev.pv_kw))[-T:]
+                load_point = persistence(
+                    np.concatenate([prev.baseline_load_kw, twin.baseline_load_kw]), len(prev.baseline_load_kw)
+                )[-T:]
+            else:
+                pv_point = twin.pv_kw * 0.9
+                load_point = twin.baseline_load_kw
             # B1 physics baseline for PV using clear-sky index climatology from history if present
             if self.history:
                 ghi_cs = np.concatenate([d.ghi_clearsky for d in self.history])
